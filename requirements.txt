@@ -11,5 +11,5 @@ sqlparse==0.5.5
 tzdata==2026.3
 gunicorn==23.0.0
 pyomo==6.10.0
-
 dj-database-url
+django-cors-headers
