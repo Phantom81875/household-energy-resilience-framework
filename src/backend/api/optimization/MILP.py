@@ -1,16 +1,18 @@
 import pyomo.environ as pyo
-
-def optimizer_MILP(data=None):
+from pyomo.opt import TerminationCondition
+def optimizer_wattage(data=None):
     if not data:
         return {
-            "status": "error",
+            "success": False,
+            "status": "invalid_input",
             "message": "No data was passed through"
         }
     model = pyo.ConcreteModel()
     
     if not "appliances" in data:
         return {
-            "status": "error",
+            "success": False,
+            "status": "invalid_input",
             "message": f"appliances is a required parameter"
         }
     
@@ -20,20 +22,23 @@ def optimizer_MILP(data=None):
     for key in data_keys:
         if not key in data:
             return {
-                "status": "error",
+                "success": False,
+                "status": "invalid_input",
                 "message": f"{key} is a required parameter"
             }
         if key != "available_energy" and apps != set(data[key].keys()):
             return {
-                "status": "error",
+                "success": False,
+                "status": "invalid_input",
                 "message": f"{key} does not have the same keys as appliances"
             }
 
     for prio in data["priority"].values():
         if not 1 <= prio <= 5:
             return {
-                "status": "error",
-                "message": f"priorities are from 1 to 5 (including them)"
+                "success": False,
+                "status": "invalid_input",
+                "message": "priorities are from 1 to 5 (including them)"
             }
 
     model.appliances = pyo.Set(initialize=data["appliances"])
@@ -42,14 +47,36 @@ def optimizer_MILP(data=None):
     model.wattage = pyo.Param(model.appliances, initialize=data["appliance_wattage"])
     model.available_energy = pyo.Param(initialize=data["available_energy"])
 
-    # TO-FIX - DONT USE PARAM USE SET{
+    locked = set(data.get("locked", []))
     if "locked" in data:
-        model.locked = pyo.Set(initialize=data["locked"])
+        locked = data["locked"]
+        if not set(locked).issubset(apps):
+            return {
+                "success": False,
+                "status": "invalid_input",
+                "message": "unknown appliances found in locked list"
+            }
+        model.locked = pyo.Set(initialize=locked)
     if "max_runtime" in data:
-        model.max_runtime = pyo.Param(initialize=lambda m,a: round(data["max_runtime"][a]*4))
+        max_runtime = {a: round(hours*4) for a, hours in data["max_runtime"].items() if a not in locked}
+        if not set(max_runtime.keys()).issubset(apps):
+            return {
+                "success": False,
+                "status": "invalid_input",
+                "message": "unknown appliance(s) found in max_runtime dictionary"
+            }
+        model.max_runtime_apps = pyo.Set(initialize=max_runtime.keys())
+        model.max_runtime = pyo.Param(model.max_runtime_apps, initialize=max_runtime)
     if "min_runtime" in data:
-        model.min_runtime = pyo.Param(initialize=lambda m,a: round(data["min_runtime"][a]*4))
-    #}
+        min_runtime = {a: round(hours*4) for a, hours in data["min_runtime"].items() if a not in locked} 
+        if not set(min_runtime.keys()).issubset(apps):
+            return {
+                "success": False,
+                "status": "invalid_input",
+                "message": "unknown appliance(s) found in min_runtime dictionary"
+            }
+        model.min_runtime_apps = pyo.Set(initialize=min_runtime.keys())
+        model.min_runtime = pyo.Param(model.min_runtime_apps, initialize=min_runtime)
     if "hours_to_last" in data:
        model.hours_to_last = pyo.Param(initialize=round(data["hours_to_last"] * 4))
     else:
@@ -59,7 +86,7 @@ def optimizer_MILP(data=None):
         prefered = model.prefered_runtime[a]
         hours_to_last = model.hours_to_last
 
-        if "max_runtime" in data:
+        if hasattr(model, "max_runtime_apps") and a in model.max_runtime_apps:
             hours_to_last = min(hours_to_last, model.max_runtime[a])
 
         if k == 0:
@@ -119,42 +146,22 @@ def optimizer_MILP(data=None):
         return sum(model.deviation[a, k] for a in target_appliances) / len(target_appliances)
     model.average_deviation = pyo.Expression(active_p, SEGS, rule=average_deviation_domain)
 
-    if "locked" in data and data["locked"]:
+    if locked:
         model.locked_constraint = pyo.Constraint(
             model.locked, rule=lambda m,a: m.runtime[a] == m.prefered_runtime[a]
         )
     if "max_runtime" in data:
         model.max_constraint = pyo.Constraint(
-            model.max_runtime, rule=lambda m,a: m.runtime[a] <= m.max_runtime[a]
+            model.max_runtime_apps, rule=lambda m,a: m.runtime[a] <= m.max_runtime[a]
         )
     if "min_runtime" in data:
         model.min_constraint = pyo.Constraint(
-            model.min_runtime, rule=lambda m,a: m.runtime[a] >= m.min_runtime[a]
+            model.min_runtime_apps, rule=lambda m,a: m.runtime[a] >= m.min_runtime[a]
         )
 
     model.energy_constraint = pyo.Constraint(
         rule=lambda m: sum(0.25 * m.runtime[a] * m.wattage[a] for a in m.appliances) <= m.available_energy
     )
-
-    
-
-    # SLOPES = {
-    # 1: (1.0,  0.4,  0.10),
-    # 2: (2.0,  0.9,  0.15),
-    # 3: (4.0,  1.5,  0.20),
-    # 4: (20.0, 15.0, 1.0),
-    # 5: (100.0, 80.0, 5.0),
-    # }
-    # deviation_weight = 100
-    
-    # SLOPES = {
-    # 1: (5.0,     3.0,     0.0001),
-    # 2: (10.0,    8.0,     0.001),
-    # 3: (100.0,   15.0,    0.005),
-    # 4: (1000.0,  20.0,    0.05),
-    # 5: (20000.0, 1000.0,  0.5),
-    # }
-    # deviation_weight = 800
 
     SLOPES = {
     1: (15.0, 10.0, 0.0005),
@@ -168,7 +175,8 @@ def optimizer_MILP(data=None):
 
     EPS = 1e-10
     def final_obj(model):
-        utility = sum(SLOPES[model.priority[a]][k] * (model.seg_runtime[a, k] / seg_limit[a, k]) for a in model.appliances for k in SEGS) - EPS * sum(0.25 * model.runtime[a] * model.wattage[a] for a in model.appliances)
+        appliance_seg = {(a, k) for a in model.appliances for k in SEGS}
+        utility = sum(SLOPES[model.priority[a]][k] * model.seg_runtime[a, k] for a, k in appliance_seg) - EPS * sum(0.25 * model.runtime[a] * model.wattage[a] for a in model.appliances)
         deviation = sum(model.average_deviation[p, k] for p in active_p for k in SEGS)
 
         return utility - deviation_weight * deviation
@@ -176,79 +184,45 @@ def optimizer_MILP(data=None):
     model.main_objective = pyo.Objective(rule=final_obj, sense=pyo.maximize)
     
     solver = pyo.SolverFactory("highs")
-    results = solver.solve(model, options={'mip_rel_gap': 1e-9, 'mip_abs_gap': 1e-9})
+    results = solver.solve(model, options={'mip_rel_gap': 1e-9, 'mip_abs_gap': 1e-9}, load_solutions=False)
 
-    print(
-        pyo.value(sum(SLOPES[model.priority[a]][k] * model.seg_runtime[a, k] for a in model.appliances for k in SEGS) - EPS * sum(0.25 * model.runtime[a] * model.wattage[a] for a in model.appliances))
-        ,
-        pyo.value(sum(model.average_deviation[p, k] for p in active_p for k in SEGS))
-        )
-    
-    if results.solver.termination_condition == pyo.TerminationCondition.optimal:
+    termination = results.solver.termination_condition
+    has_solution = len(results.solution) > 0
 
-        optimized_runtimes = {
-            appliance: pyo.value(model.runtime[appliance] / 4)
+    if has_solution:
+        model.solutions.load_from(results)
+        final_runtimes = {
+            appliance: pyo.value(model.runtime[appliance] * 15)
             for appliance in model.appliances
         }
 
+        if termination == pyo.TerminationCondition.optimal:
+            return {
+                "success": True,
+                "status": "optimal",
+                "message": "Optimal solution found",
+                "runtimes": final_runtimes
+            }
+        if termination in {
+            TerminationCondition.maxTimeLimit,
+            TerminationCondition.maxIterations,
+            TerminationCondition.feasible
+        }:
+            return {
+                "success": True,
+                "status": "feasible",
+                "message": "A valid allocation was found, optimality not proven",
+                "runtimes": final_runtimes
+            }
+    elif termination == pyo.TerminationCondition.infeasible:
         return {
-            "status": "optimal",
-            "runtimes": optimized_runtimes
-        }
-
-    elif results.solver.termination_condition == pyo.TerminationCondition.infeasible:
-        return {
+            "success": False,
             "status": "infeasible",
             "message": "The constraints cannot all be satisfied."
         }
-
     else:
         return {
+            "success": False,
             "status": str(results.solver.termination_condition),
             "message": "The solver did not find an optimal solution."
-    }
-
-print(optimizer_MILP({
-    "appliances": [
-        "refrigerator",
-        "lights",
-        "router",
-        "television",
-        "washing_machine",
-        "electric_heater"
-    ],
-
-    "priority": {
-        "refrigerator": 5,
-        "lights": 5,
-        "router": 4,
-        "television": 3,
-        "washing_machine": 2,
-        "electric_heater": 1
-    },
-
-    # Preferred runtime in hours
-    "prefered_runtime": {
-        "refrigerator": 12,
-        "lights": 6,
-        "router": 10,
-        "television": 3,
-        "washing_machine": 2,
-        "electric_heater": 4
-    },
-
-    # Appliance power in watts
-    "appliance_wattage": {
-        "refrigerator": 150,
-        "lights": 60,
-        "router": 15,
-        "television": 100,
-        "washing_machine": 500,
-        "electric_heater": 1500
-    },
-
-    # Available energy in Wh
-    "available_energy": 4000,
-
-    "hours_to_last": 24
-}))
+        }

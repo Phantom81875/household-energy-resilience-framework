@@ -1,5 +1,5 @@
 
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_scope
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -7,10 +7,13 @@ from django.shortcuts import get_object_or_404
 from django.db import transaction
 from . import serializers
 from . import models
+from optimization.MILP import optimizer_wattage
+
 
 
 # USER REGISTRATION
 @api_view(["POST"])
+@throttle_scope("registration")
 def register(request):
     serializer = serializers.UserSerializer(data=request.data)
 
@@ -387,3 +390,28 @@ def energysupply_id(request, household_id):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+# Optimization based on wattage
+@api_view(["POST"])
+@throttle_scope("optimization")
+@permission_classes([IsAuthenticated])
+def optimize_wattage(request):
+    try:
+        result = optimizer_wattage(data=request.data)
+    except Exception:
+        return Response(
+            {
+                "success": False,
+                "status": "error",
+                "message": "An unexpected error occurred."
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+    http_status = {
+        "optimal": status.HTTP_200_OK,
+        "feasible": status.HTTP_200_OK,
+        "infeasible": status.HTTP_200_OK,
+        "invalid_input": status.HTTP_400_BAD_REQUEST,
+        "solver_limit": status.HTTP_503_SERVICE_UNAVAILABLE,
+    }.get(result["status"], status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    return Response(result, status=http_status)

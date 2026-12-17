@@ -20,5 +20,6 @@ urlpatterns = [
     path('households/<int:household_id>/appliances/<int:appliance_id>/', views.appliances_id),
     path('households/<int:household_id>/batteries/', views.batteries),
     path('households/<int:household_id>/batteries/<int:battery_id>/', views.batteries_id),
-    path('households/<int:household_id>/energysupply/', views.energysupply_id)
+    path('households/<int:household_id>/energysupply/', views.energysupply_id),
+    path('optimize/wattage/', views.optimize_wattage)
 ]
