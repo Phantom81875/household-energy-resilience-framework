@@ -50,6 +50,7 @@ def register(request):
 
 # USERNAME VALIDATION
 @api_view(["POST"])
+@throttle_scope("validation")
 def check_username(request):
     serializer = serializers.UsernameValidationSerializer(data=request.data)
 
@@ -64,6 +65,7 @@ def check_username(request):
 
 # PASSWORD VALIDATION
 @api_view(["POST"])
+@throttle_scope("validation")
 def check_password(request):
     serializer = serializers.PasswordValidationSerializer(data=request.data)
 
@@ -390,6 +392,18 @@ def energysupply_id(request, household_id):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+@api_view(["GET"])
+@throttle_scope("wattage_usage")
+@permission_classes([IsAuthenticated])
+def energy_usage(request, household_id):
+    house = get_object_or_404(
+        models.Household,
+        id=household_id,
+        owner=request.user
+    )
+
+    appliance_list = house.appliances.values("usage", "wattage")
+    return Response(sum(appliance["usage"] * appliance["wattage"] / 60 for appliance in appliance_list))
 # Optimization based on wattage
 @api_view(["POST"])
 @throttle_scope("optimization")

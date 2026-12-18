@@ -132,7 +132,9 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "registration": "1/min",
+        "validation": "1/sec",
         "optimization": "8/min",
+        "wattage_usage": "1/sec"
     },
 }
 

@@ -34,7 +34,7 @@ class Appliance(models.Model):
     category = models.CharField(max_length=100)
     wattage = models.IntegerField()
     priority = models.IntegerField()
-    usage = models.FloatField()
+    usage = models.IntegerField()
     active = models.BooleanField(default=True)
 
 class Battery(models.Model):
