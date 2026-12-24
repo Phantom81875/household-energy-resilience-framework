@@ -403,7 +403,7 @@ def energy_usage(request, household_id):
     )
 
     appliance_list = house.appliances.values("usage", "wattage")
-    return Response(sum(appliance["usage"] * appliance["wattage"] / 60 for appliance in appliance_list))
+    return Response(sum(appliance["usage"] * appliance["wattage"] // 60 for appliance in appliance_list))
 # Optimization based on wattage
 @api_view(["POST"])
 @throttle_scope("optimization")
@@ -416,7 +416,8 @@ def optimize_wattage(request):
             {
                 "success": False,
                 "status": "error",
-                "message": "An unexpected error occurred."
+                "message": "An unexpected error occurred.",
+                "runtimes": None
             },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )

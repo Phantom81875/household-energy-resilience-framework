@@ -5,7 +5,8 @@ def optimizer_wattage(data=None):
         return {
             "success": False,
             "status": "invalid_input",
-            "message": "No data was passed through"
+            "message": "No data was passed through",
+            "runtimes": None
         }
     model = pyo.ConcreteModel()
     
@@ -13,7 +14,8 @@ def optimizer_wattage(data=None):
         return {
             "success": False,
             "status": "invalid_input",
-            "message": f"appliances is a required parameter"
+            "message": f"appliances is a required parameter",
+            "runtimes": None
         }
     
     apps = set(data["appliances"])
@@ -24,13 +26,15 @@ def optimizer_wattage(data=None):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": f"{key} is a required parameter"
+                "message": f"{key} is a required parameter",
+                "runtimes": None
             }
         if key != "available_energy" and apps != set(data[key].keys()):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": f"{key} does not have the same keys as appliances"
+                "message": f"{key} does not have the same keys as appliances",
+                "runtimes": None
             }
 
     for prio in data["priority"].values():
@@ -38,12 +42,13 @@ def optimizer_wattage(data=None):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": "priorities are from 1 to 5 (including them)"
+                "message": "priorities are from 1 to 5 (including them)",
+                "runtimes": None
             }
 
     model.appliances = pyo.Set(initialize=data["appliances"])
     model.priority = pyo.Param(model.appliances, initialize=data["priority"])
-    model.prefered_runtime = pyo.Param(model.appliances, initialize=lambda m,a: round(data["prefered_runtime"][a]*4))
+    model.prefered_runtime = pyo.Param(model.appliances, initialize=lambda m,a: round(data["prefered_runtime"][a]/15))
     model.wattage = pyo.Param(model.appliances, initialize=data["appliance_wattage"])
     model.available_energy = pyo.Param(initialize=data["available_energy"])
 
@@ -54,31 +59,34 @@ def optimizer_wattage(data=None):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": "unknown appliances found in locked list"
+                "message": "unknown appliances found in locked list",
+                "runtimes": None
             }
         model.locked = pyo.Set(initialize=locked)
     if "max_runtime" in data:
-        max_runtime = {a: round(hours*4) for a, hours in data["max_runtime"].items() if a not in locked}
+        max_runtime = {a: round(minutes / 15) for a, minutes in data["max_runtime"].items() if a not in locked}
         if not set(max_runtime.keys()).issubset(apps):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": "unknown appliance(s) found in max_runtime dictionary"
+                "message": "unknown appliance(s) found in max_runtime dictionary",
+                "runtimes": None
             }
         model.max_runtime_apps = pyo.Set(initialize=max_runtime.keys())
         model.max_runtime = pyo.Param(model.max_runtime_apps, initialize=max_runtime)
     if "min_runtime" in data:
-        min_runtime = {a: round(hours*4) for a, hours in data["min_runtime"].items() if a not in locked} 
+        min_runtime = {a: round(minutes / 15) for a, minutes in data["min_runtime"].items() if a not in locked} 
         if not set(min_runtime.keys()).issubset(apps):
             return {
                 "success": False,
                 "status": "invalid_input",
-                "message": "unknown appliance(s) found in min_runtime dictionary"
+                "message": "unknown appliance(s) found in min_runtime dictionary",
+                "runtimes": None
             }
         model.min_runtime_apps = pyo.Set(initialize=min_runtime.keys())
         model.min_runtime = pyo.Param(model.min_runtime_apps, initialize=min_runtime)
     if "hours_to_last" in data:
-       model.hours_to_last = pyo.Param(initialize=round(data["hours_to_last"] * 4))
+       model.hours_to_last = pyo.Param(initialize=round(data["hours_to_last"] / 15))
     else:
         model.hours_to_last = pyo.Param(initialize=24 * 4)
 
@@ -218,11 +226,13 @@ def optimizer_wattage(data=None):
         return {
             "success": False,
             "status": "infeasible",
-            "message": "The constraints cannot all be satisfied."
+            "message": "The constraints cannot all be satisfied.",
+            "runtimes": None
         }
     else:
         return {
             "success": False,
             "status": str(results.solver.termination_condition),
-            "message": "The solver did not find an optimal solution."
+            "message": "The solver did not find an optimal solution.",
+            "runtimes": None
         }
