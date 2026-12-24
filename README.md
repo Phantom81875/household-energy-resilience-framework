@@ -27,10 +27,14 @@ Key Objectives!
 
 Team!
 
--Phantom— Founder & Project Lead; system architecture, optimization modes, power systems modelling, documentation, and team coordination.
--CaptainMayer— Core Logic Development; backend and optimization engine.
--sage— Frontend Development and System Development Support.
-- Alpha_777— Testing and Coordination; appliance data, optimization scenarios, UI flow, and frontend integration support.
+Phantom: Founder & Project Lead; system architecture, optimization modes, power systems modelling, documentation, and team coordination.
+
+CaptainMayer: Core Logic Development; backend and optimization engine.
+
+sage: Frontend Development and System Development Support.
+
+Alpha_777: Testing and Coordination; appliance data, optimization scenarios, UI flow, and frontend integration support.
+
 
 Project Status!
 
