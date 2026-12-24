@@ -1,6 +1,6 @@
 Household Energy Resilience Framework
 
-An International Student-Led Energy Optimization Project**
+An International Student-Led Energy Optimization Project
 
 Overview!
 
